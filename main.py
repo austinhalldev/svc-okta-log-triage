@@ -8,6 +8,7 @@ import sys
 
 import auth
 import logs as okta_logs
+import prefilter
 from config import load_config
 from dpop import DPoPKey
 
@@ -32,7 +33,8 @@ def main(argv=None) -> int:
     token, token_type = auth.get_access_token(config, dpop_key)
 
     out = open(args.out, "w") if args.out else sys.stdout
-    count = 0
+    raw_count = 0
+    kept_count = 0
     try:
         for event in okta_logs.fetch_logs(
             config.org_url,
@@ -46,13 +48,19 @@ def main(argv=None) -> int:
             sort_order=args.sort_order,
             limit=args.limit,
         ):
-            out.write(json.dumps(event) + "\n")
-            count += 1
+            raw_count += 1
+            if prefilter.is_security_relevant(event, config.client_id):
+                out.write(json.dumps(event) + "\n")
+                kept_count += 1
     finally:
         if args.out:
             out.close()
 
-    print(f"Wrote {count} events" + (f" to {args.out}" if args.out else ""), file=sys.stderr)
+    print(
+        f"{kept_count} of {raw_count} events were security-relevant"
+        + (f"; wrote them to {args.out}" if args.out else ""),
+        file=sys.stderr,
+    )
     return 0
 
 
