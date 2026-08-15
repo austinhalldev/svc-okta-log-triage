@@ -6,3 +6,4 @@ raw_events.json
 *.jsonl
 .venv/
 __pycache__/
+docs/decisions.md
