@@ -4,6 +4,7 @@ pseudonym_map.json
 *.pem
 raw_events.json
 *.jsonl
+digest_*.md
 .venv/
 __pycache__/
 docs/decisions.md
