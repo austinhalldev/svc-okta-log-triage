@@ -1,5 +1,6 @@
 .env
 private_key.json
+pseudonym_map.json
 *.pem
 raw_events.json
 *.jsonl

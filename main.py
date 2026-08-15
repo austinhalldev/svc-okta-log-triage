@@ -11,6 +11,7 @@ import logs as okta_logs
 import prefilter
 from config import load_config
 from dpop import DPoPKey
+from redact import PseudonymMapper, redact_event, resolve_identities, verify_no_leaks
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -23,6 +24,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=1000, help="Page size, max 1000")
     parser.add_argument("--out", help="Output file (JSON Lines). Defaults to stdout.")
     parser.add_argument("--env-file", default=".env")
+    parser.add_argument(
+        "--map-file",
+        default="pseudonym_map.json",
+        help="Local pseudonym mapping file, created/reused across runs so output can be re-identified later.",
+    )
     return parser.parse_args(argv)
 
 
@@ -32,32 +38,43 @@ def main(argv=None) -> int:
     dpop_key = DPoPKey()
     token, token_type = auth.get_access_token(config, dpop_key)
 
-    out = open(args.out, "w") if args.out else sys.stdout
     raw_count = 0
-    kept_count = 0
+    relevant_events = []
+    for event in okta_logs.fetch_logs(
+        config.org_url,
+        token,
+        dpop_key,
+        token_type=token_type,
+        since=args.since,
+        until=args.until,
+        filter_expr=args.filter_expr,
+        query=args.query,
+        sort_order=args.sort_order,
+        limit=args.limit,
+    ):
+        raw_count += 1
+        if prefilter.is_security_relevant(event, config.client_id):
+            relevant_events.append(event)
+
+    mapper = PseudonymMapper(args.map_file)
+    # Resolve identities across the whole batch before writing anything -- see
+    # resolve_identities' docstring for why this can't be folded into a single
+    # streaming pass.
+    resolve_identities(relevant_events, mapper)
+
+    out = open(args.out, "w") if args.out else sys.stdout
     try:
-        for event in okta_logs.fetch_logs(
-            config.org_url,
-            token,
-            dpop_key,
-            token_type=token_type,
-            since=args.since,
-            until=args.until,
-            filter_expr=args.filter_expr,
-            query=args.query,
-            sort_order=args.sort_order,
-            limit=args.limit,
-        ):
-            raw_count += 1
-            if prefilter.is_security_relevant(event, config.client_id):
-                out.write(json.dumps(event) + "\n")
-                kept_count += 1
+        for event in relevant_events:
+            redacted = redact_event(event, mapper)
+            verify_no_leaks(redacted, mapper)
+            out.write(json.dumps(redacted) + "\n")
     finally:
         if args.out:
             out.close()
+        mapper.save()
 
     print(
-        f"{kept_count} of {raw_count} events were security-relevant"
+        f"{len(relevant_events)} of {raw_count} events were security-relevant"
         + (f"; wrote them to {args.out}" if args.out else ""),
         file=sys.stderr,
     )
