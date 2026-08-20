@@ -30,6 +30,54 @@ Any event with a FAILURE or DENY outcome, regardless of type. An allowlist only 
 
 An exclusion of the tool’s own authentication events, matched by client ID rather than event type. The tool authenticates every run, which generates OAuth token grants, so while dropping the whole event type would be simpler, it would have also excluded other apps’ token grants. Only 2 of 13 events in my sandbox were from this tool.
 
+## Redaction
+
+Each entity (user, IP, device, etc.) gets its own persistent token, and is stored in `pseudonym_map.json`. I.e. `USER_004` will always be the same user across runs. This is what allows patterns to show up over time. Geolocation is also handled the same way. Country and State stay unreacted since they are broad, but city and postal code are redacted. This is so you can focus on if the location changed rather than the tool flagging location if it only slightly differs.
+
+While this means the mapping file links back to real user info, it is concentrated in a file that stays local and gitignored.
+
+## Verification Pass
+
+`verify_no_leaks()` runs after the redaction but before any data is actually sent. It scans every string in the event for any real value from the mapping file, plus anything matching an email or IP pattern and erroring and stopping rather than continuing if something is found. In testing, I caught five issues, including a user ID that was duplicated into OAuth debug data and identifiers embedded in free form fields and admin URLs. None of them were visible from renewing the field list.
+
+## Classification
+
+`classify.py` reads the redacted events and sends them to the Claude API in batches of ten, asking for a severity rating, a category label, a rationale citing specific fields from the event, and a recommended action.
+
+It is run separately from the main tool since this data is going to a third party, so it's been made a deliberate step rather than occurring automatically during a log pull. It also means an API failure and an Okta failure don't take each other down, and you can retune the classification to meet your specific needs.
+
+If a batch fails, it splits in half a retries, continuing until the bad event is isolated so that the entire batch isn't compromised. Anything that still fails is marked as `unclassified` with a reason, so the output has the same number of lines as the input and no events are lost/skipped.
+
+## Digest
+
+`digest.py` turns the classified output into a markdown report. It starts with a count of events at each severity, then groups by actor (User, Okta.system, etc.) and orders the groups in descending severity. The grouping is the part that matters. Severity count alone tell you how many things are wrong but not if they are related. Grouped by actor, it reads as one story:
+
+```
+20:24:32  MEDIUM  failed login attempt (VERIFICATION_ERROR)
+20:25:12  CRITICAL  anomalous successful login
+20:25:39  CRITICAL  new MFA enrollment post-takeover (SIGNED_NONCE)
+20:25:39  CRITICAL  new MFA enrollment post-takeover (OKTA_VERIFY_PUSH)
+20:25:39  CRITICAL  new MFA enrollment post-takeover (OKTA_SOFT_TOKEN)
+20:25:43  CRITICAL  identity verification during compromised session
+20:25:44  HIGH  SSO access during compromised session
+```
+
+That's an example of an account takeover and the attacker retrenching afterwards. Reset the weak factor, add durable ones, then move into the apps. Classification rates each event on its own, so it caught the moment of entry but had no way to group them together.
+
+This is grouping rather than correlation. It puts one actor's events side by side, it doesn't decide where an incident starts or stops, and wouldn't connect an attack spread across multiple accounts.
+
+## Model Selection
+
+I ran the same 149 events through Opus 5, Sonnet 4.6, and Sonnet 5 to compare cost against accuracy.
+
+Cost was $2.07 and flagged the takeover chain as critical. Sonnet 4.6 came in at $0.91 but rated the same takeover as high instead, defeating the purpose of the tool. I thought that the cheaper model wasn't able to make the correct judgement.
+
+However, Opus 5 runs adaptive thinking off by default compared to Opus 5 having it on by default, so the comparison wasn't exactly apples to apples. Running on Sonnet 5, which has the adaptive thinking on by default compared to 4.6, caught the incident as critical with a cost of $1.42, about 33% cheaper than Opus.
+
+Sonnet 5 did flag 9 events as critical rather than 1 however, even though they all sat within the same two incident chains that Opus flagged. I would recommend running your own model testing with the reasoning turned on and run against a control set of events that you know how you would classify it yourself.
+
+Sonnet 5 is currently set as the default, but can be overridden at `--model`.
+
 ## Setup
 
 ### Prerequisites
@@ -86,10 +134,18 @@ Podman users need `--docker-path podman` on both commands.
 
 This tool is a working reference, not the end all be all. Everything functions, but specific event types and thresholds will need to be changed to meet your own environment's requirements.
 
-The allowlist was hand built (Located in `SECURITY_RELEVANT_PREFIXES`) and only covers Okta's core event families. Tenants running ThreatInsight or Identity Threat Protection produce event types this tool doesn't cover, and will be missed. The FAILURE/DENY rule also misses them due to a successful block recording a SUCCESS outcome.
+**Filtering.** The allowlist was hand built (Located in `SECURITY_RELEVANT_PREFIXES`) and only covers Okta's core event families. Tenants running ThreatInsight or Identity Threat Protection produce event types this tool doesn't cover, and will be missed. The FAILURE/DENY rule also misses them due to a successful block recording a SUCCESS outcome. The prefixes and exclusions live in code. Moving them into a config file would make the filter easier to tune without editing a module.
 
-The prefixes and exclusions live in code. Moving them into a config file would make the filter easier to tune without editing a module.
+**Classification quality is unmeasured.** The model comparison was not done with controlled data and only ran to see how the models classified the test dataset. As mentioned, it is recommended to run a comparison with already evaluated data.
 
-Every run is independent. Nothing is stored, so there's no pattern detection or repeated failure alerting. May be added later, but for now something to keep in mind.
+**Category labels are inconsistent.** Letting the AI make its own labels gives better coverage than a fixed list, but identical events could be named differently. "New authenticator enrollment" and "new MFA factor enrolled" turned out to be the same thing. Counting and grouping need normalizing after the fact.
+
+**System actors appear as actors.** Okta's own system principal isn't a user, so is not psedonymized, and shows in the digest as it's own section.
+
+**Memory bound.** Identity resolution buffers every event before writing anything, because a person's identity can be unresolved in one event and resolved in a later one. That works at the small scale of my sandbox but not for larger scale orgs.
+
+**Classification costs money per run.** Roughly $1.42 for 149 events with Sonnet 5. Volume is directly related to cost, which is partly why the pre filter runs first.
+
+**Nothing is stored between runs** except for the pseudonym mapping, so there's no pattern detection across days.
 
 Lastly, this is a personal project only tested in a dev/sandbox environment. A real tenant could have thousands of users and integrations, so the volume and variety of events will look nothing like what this was tuned against.
