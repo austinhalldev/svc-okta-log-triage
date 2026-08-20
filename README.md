@@ -70,7 +70,7 @@ This is grouping rather than correlation. It puts one actor's events side by sid
 
 I ran the same 149 events through Opus 5, Sonnet 4.6, and Sonnet 5 to compare cost against accuracy.
 
-Opus 5 $2.07 and flagged the takeover chain as critical. Sonnet 4.6 came in at $0.91 but rated the same takeover as high instead, defeating the purpose of the tool. I thought that the cheaper model wasn't able to make the correct judgement.
+Opus 5 cost $2.07 and flagged the takeover chain as critical. Sonnet 4.6 came in at $0.91 but rated the same takeover as high instead, defeating the purpose of the tool. I thought that the cheaper model wasn't able to make the correct judgement.
 
 However, Sonnet 4.6 runs adaptive thinking off by default compared to Opus 5 having it on by default, so the comparison wasn't exactly apples to apples. Running on Sonnet 5, which has the adaptive thinking on by default compared to 4.6, caught the incident as critical with a cost of $1.42, about 33% cheaper than Opus.
 
