@@ -2,6 +2,8 @@
 
 A tool to automatically pull Okta event logs and output a pre filtered subset of security related events
 
+Design and governance decisions,including what was declined and why, can be found at [docs/decisions.md](docs/decisions.md)
+
 ## The problem
 
 An Okta tenant of any size generates thousands of events a day. Most are mundane or unimportant, but some are worth attention. Sifting through them can be time consuming, especially for admins not well versed in the exact syntax or filter rules the Okta GUI provides. The result is an org that reacts to incidents rather than catching them before they become a problem.
