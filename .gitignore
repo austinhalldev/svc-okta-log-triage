@@ -7,4 +7,5 @@ raw_events.json
 digest_*.md
 .venv/
 __pycache__/
-docs/
+docs/*
+!docs/decisions.md
