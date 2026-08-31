@@ -4,6 +4,8 @@ A tool to automatically pull Okta event logs and output a pre filtered subset of
 
 Design and governance decisions,including what was declined and why, can be found at [docs/decisions.md](docs/decisions.md)
 
+A follow-on project, [svc-okta-identity-mcp](https://github.com/austinhalldev/svc-okta-identity-mcp), applies the same approach to a different question: not what data may cross a boundary, but what an AI agent is permitted to do.
+
 ## The problem
 
 An Okta tenant of any size generates thousands of events a day. Most are mundane or unimportant, but some are worth attention. Sifting through them can be time consuming, especially for admins not well versed in the exact syntax or filter rules the Okta GUI provides. The result is an org that reacts to incidents rather than catching them before they become a problem.
