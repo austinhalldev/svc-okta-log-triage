@@ -2,7 +2,7 @@
 
 A tool to automatically pull Okta event logs and output a pre filtered subset of security related events
 
-Design and governance decisions,including what was declined and why, can be found at [docs/decisions.md](docs/decisions.md)
+Design and governance decisions, including what was declined and why, can be found at [docs/decisions.md](docs/decisions.md)
 
 A follow-on project, [svc-okta-identity-mcp](https://github.com/austinhalldev/svc-okta-identity-mcp), applies the same approach to a different question: not what data may cross a boundary, but what an AI agent is permitted to do.
 
