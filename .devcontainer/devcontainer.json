@@ -1,4 +1,3 @@
-cat > .devcontainer/devcontainer.json << 'EOF'
 {
   "name": "svc-okta-log-triage",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
@@ -25,7 +24,6 @@ cat > .devcontainer/devcontainer.json << 'EOF'
 
   "remoteUser": "vscode",
 
-  "postCreateCommand": "python3 -m venv .venv && .venv/bin/pip install --upgrade pip"
+  "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude && python3 -m venv .venv && .venv/bin/pip install --upgrade pip"
 }
-EOF
 
